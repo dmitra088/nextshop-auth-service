@@ -1,0 +1,26 @@
+name: Deploy
+
+# Builds the arm64 image, pushes it to ECR and rolls it out on the EC2 host through the shared workflow in
+# nextshop-infra, which then checks /api/auth/ok through CloudFront and asserts the deployed SHA.
+# Nothing runs until the repository variable DEPLOY_ENABLED is set to "true".
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+  id-token: write
+
+concurrency:
+  group: deploy-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.DEPLOY_ENABLED == 'true'
+    uses: dmitra088/nextshop-infra/.github/workflows/deploy-app.yml@main
+    with:
+      app: auth-service
+      health-path: /api/auth/ok
