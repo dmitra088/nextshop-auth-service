@@ -21,6 +21,7 @@ jobs:
   deploy:
     if: vars.DEPLOY_ENABLED == 'true'
     uses: dmitra088/nextshop-infra/.github/workflows/deploy-app.yml@main
+    secrets: inherit # VPS_SSH_KEY for deploys to the VM (deploy/vps/README.md in nextshop-infra)
     with:
       app: auth-service
       health-path: /api/auth/ok
