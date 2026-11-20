@@ -1,6 +1,7 @@
 import { ADMIN_ROLES, type Logger } from "@dmitra088/nextshop-service-kit";
 import { betterAuth, type BetterAuthOptions, type DBAdapterInstance } from "better-auth";
 import { admin } from "better-auth/plugins/admin";
+import { openAPI } from "better-auth/plugins/open-api";
 import type { Pool } from "pg";
 import { inviteDecision, maskEmail } from "./allowlist.js";
 import type { Env } from "./config/env.js";
@@ -22,6 +23,14 @@ export const DISABLED_ADMIN_PATHS = [
   "/admin/set-user-password",
   "/admin/remove-user",
 ];
+
+/**
+ * The openAPI plugin's own routes, switched off over HTTP in every environment. Its raw document claims bearer-token
+ * auth, which this service doesn't accept, and `/reference` loads an unpinned script from a CDN. The plugin is there
+ * for `auth.api.generateOpenAPISchema()`, in-process, which src/openapi.ts turns into GET /api/auth/openapi.json
+ * (dev only).
+ */
+export const DISABLED_OPENAPI_PATHS = ["/open-api/generate-schema", "/reference"];
 
 const HOUR = 60 * 60;
 const DAY = 24 * HOUR;
@@ -104,8 +113,9 @@ export function authOptions({ env, database, mailer, logger }: AuthDeps) {
       },
     },
 
-    plugins: [admin({ adminRoles: [...ADMIN_ROLES], defaultRole: "user" })],
-    disabledPaths: DISABLED_ADMIN_PATHS,
+    // openAPI adds no tables, hooks or fields: only its two routes, which disabledPaths turns off.
+    plugins: [admin({ adminRoles: [...ADMIN_ROLES], defaultRole: "user" }), openAPI({ disableDefaultReference: true })],
+    disabledPaths: [...DISABLED_ADMIN_PATHS, ...DISABLED_OPENAPI_PATHS],
 
     // Better Auth's defaults stay (on in production; 3 tries per 10 s on /sign-in and /sign-up). get-session is read on
     // every page render by several zones, so it gets more headroom.

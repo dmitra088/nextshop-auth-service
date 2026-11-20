@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs";
 import { createLogger, createPool, loadEnv, onShutdown } from "@dmitra088/nextshop-service-kit";
 import { createApp } from "./app.js";
 import { authOptions, createAuth } from "./auth.js";
 import { envSchema, googleConfigured } from "./config/env.js";
 import { migrateOrExit } from "./db/migrate.js";
 import { createMailer } from "./mail/index.js";
+import { authOpenApiDocument } from "./openapi.js";
 
 const env = loadEnv(envSchema);
 const logger = createLogger("auth-service", { level: env.LOG_LEVEL });
@@ -38,7 +40,15 @@ const options = authOptions({ env, database: pool, mailer, logger });
 await migrateOrExit({ options, pool, logger });
 
 const auth = createAuth(options);
-const app = createApp({ auth, sha: env.GIT_SHA, logger });
+// src/index.ts under tsx and dist/index.js in the image both sit one level below package.json (the image's /app).
+const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { version: string };
+const app = createApp({
+  auth,
+  sha: env.GIT_SHA,
+  logger,
+  // GET /api/auth/openapi.json for the dev gateway's Swagger UI; off in production unless API_DOCS_ENABLED=true.
+  ...(env.API_DOCS_ENABLED ? { openApiDocument: () => authOpenApiDocument(auth, version) } : {}),
+});
 
 const server = app.listen(env.PORT, (error) => {
   if (error) {
@@ -52,6 +62,7 @@ const server = app.listen(env.PORT, (error) => {
       google: googleConfigured(env),
       mail: env.MAIL_TRANSPORT,
       allowlist: env.CUSTOMER_EMAIL_ALLOWLIST.length,
+      apiDocs: env.API_DOCS_ENABLED,
       sha: env.GIT_SHA,
     },
     "auth-service listening"

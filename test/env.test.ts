@@ -111,6 +111,21 @@ describe("auth-service env", () => {
     expect(issuesFor({ MAIL_OUTBOX_FILE: ".mail/outbox.jsonl" })).toEqual([]);
   });
 
+  it("serves the API docs outside production and not in production, unless API_DOCS_ENABLED says otherwise", () => {
+    const production = { NODE_ENV: "production", CUSTOMER_EMAIL_ALLOWLIST: "a@example.com" };
+    expect(envSchema.parse(rawEnv()).API_DOCS_ENABLED).toBe(true);
+    expect(envSchema.parse(rawEnv({ NODE_ENV: "test" })).API_DOCS_ENABLED).toBe(true);
+    expect(envSchema.parse(rawEnv(production)).API_DOCS_ENABLED).toBe(false);
+    // An empty value in an env file keeps the default.
+    expect(envSchema.parse(rawEnv({ ...production, API_DOCS_ENABLED: " " })).API_DOCS_ENABLED).toBe(false);
+    expect(envSchema.parse(rawEnv({ API_DOCS_ENABLED: "" })).API_DOCS_ENABLED).toBe(true);
+    expect(envSchema.parse(rawEnv({ ...production, API_DOCS_ENABLED: "true" })).API_DOCS_ENABLED).toBe(true);
+    expect(envSchema.parse(rawEnv({ API_DOCS_ENABLED: "false" })).API_DOCS_ENABLED).toBe(false);
+    for (const value of ["TRUE", "1", "yes", "on"]) {
+      expect(issuesFor({ API_DOCS_ENABLED: value }), value).toHaveLength(1);
+    }
+  });
+
   it("only accepts pino log levels", () => {
     expect(issuesFor({ LOG_LEVEL: "verbose" })).toHaveLength(1);
     expect(envSchema.parse(rawEnv({ LOG_LEVEL: "debug" })).LOG_LEVEL).toBe("debug");

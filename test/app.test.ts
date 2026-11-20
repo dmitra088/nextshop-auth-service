@@ -58,6 +58,57 @@ describe("auth-service app", () => {
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({ error: { code: "not_found", message: "Not found." } });
   });
+
+  it("leaves /api/auth/openapi.json to Better Auth when it has no document to serve", async () => {
+    handler.mockClear();
+    const response = await fetch(`${base}/api/auth/openapi.json`);
+    expect(await response.json()).toEqual({ path: "/api/auth/openapi.json", method: "GET", body: "" });
+    expect(handler).toHaveBeenCalledOnce();
+  });
+});
+
+describe("auth-service app with API docs on", () => {
+  const handler = vi.fn(() => Promise.resolve(Response.json({ from: "better-auth" })));
+  const document = { openapi: "3.1.1", info: { title: "auth-service", version: "0.1.0" }, paths: {} };
+  const app = createApp({
+    auth: { handler },
+    sha: "abc1234",
+    logger: silentLogger(),
+    openApiDocument: () => Promise.resolve(document),
+  });
+  let server: ReturnType<typeof app.listen>;
+  let base = "";
+
+  beforeAll(async () => {
+    await new Promise<void>((resolve) => {
+      server = app.listen(0, "127.0.0.1", () => resolve());
+    });
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it("serves GET /api/auth/openapi.json ahead of Better Auth, private and no-store", async () => {
+    const response = await fetch(`${base}/api/auth/openapi.json`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("application/json; charset=utf-8");
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(await response.json()).toEqual(document);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("still hands every other /api/auth path, and other methods, to Better Auth", async () => {
+    expect(await (await fetch(`${base}/api/auth/get-session`)).json()).toEqual({ from: "better-auth" });
+    const post = await fetch(`${base}/api/auth/openapi.json`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{}",
+    });
+    expect(await post.json()).toEqual({ from: "better-auth" });
+    expect(handler).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("redactAuthPath", () => {

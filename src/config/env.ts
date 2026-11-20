@@ -60,6 +60,14 @@ export const envSchema = z
     /** Dev only: the console transport also appends each email as one JSON line here. */
     MAIL_OUTBOX_FILE: optionalString,
     AWS_REGION: optionalString,
+    /**
+     * Serve GET /api/auth/openapi.json, for the dev gateway's Swagger UI (http://localhost:3000/api/docs). "true" or
+     * "false"; unset or empty, it is on outside production and off in production.
+     */
+    API_DOCS_ENABLED: z.preprocess(
+      (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+      z.enum(["true", "false"]).optional()
+    ),
     LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
     GIT_SHA: z.string().trim().min(1).default("dev"),
   })
@@ -98,7 +106,12 @@ export const envSchema = z
       });
     }
   })
-  .transform((env) => ({ ...env, MAIL_FROM: env.MAIL_FROM ?? DEFAULT_MAIL_FROM }));
+  .transform((env) => ({
+    ...env,
+    MAIL_FROM: env.MAIL_FROM ?? DEFAULT_MAIL_FROM,
+    API_DOCS_ENABLED:
+      env.API_DOCS_ENABLED === undefined ? env.NODE_ENV !== "production" : env.API_DOCS_ENABLED === "true",
+  }));
 
 export type Env = z.output<typeof envSchema>;
 

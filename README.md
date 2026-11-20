@@ -50,6 +50,7 @@ All configuration is runtime env, validated with zod at startup; a bad value pri
 | `MAIL_FROM` | `NextShop <no-reply@nextshop.local>` | Required for `ses`: a sender identity verified in SES. |
 | `MAIL_OUTBOX_FILE` | unset | Dev only (refused when `NODE_ENV=production`). The console transport appends each email here as one JSON line. |
 | `AWS_REGION` | unset | Required for `ses`. |
+| `API_DOCS_ENABLED` | on outside production, off in production | `true` or `false`; empty keeps the default. Serves `GET /api/auth/openapi.json` ([API docs](#api-docs)). |
 | `LOG_LEVEL` | `info` | pino level. |
 | `NODE_ENV` | `development` | `production` in the image. Better Auth rate-limits only in production. |
 | `GIT_SHA` | `dev` | Baked into the image from the build arg; reported by `/healthz`. |
@@ -110,6 +111,23 @@ All Better Auth calls come from the browser through `authClient` (same origin, s
 
 Sessions last 7 days and refresh once a day of use. The cookie is `better-auth.session_token` (HttpOnly,
 SameSite=Lax; `__Secure-` prefixed and `Secure` when `PUBLIC_URL` is https).
+
+## API docs
+
+While `API_DOCS_ENABLED` is on (the default outside production), `GET /api/auth/openapi.json` serves an OpenAPI 3.1
+document of every Better Auth endpoint this service answers. The workspace's dev gateway shows it in Swagger UI at
+http://localhost:3000/api/docs, next to catalog-service's and order-service's.
+
+- Better Auth's `openAPI` plugin generates it at runtime (`auth.api.generateOpenAPISchema()`), so it follows the
+  installed Better Auth version. `src/openapi.ts` then corrects it for this service: no bearer or API-key security
+  declarations (there's no bearer plugin here, and the browser sends the session cookie by itself), the relative server
+  `/api/auth`, and `info` naming auth-service.
+- The disabled admin paths below are left out, because the generator skips `disabledPaths`.
+- The plugin's own routes, `/api/auth/open-api/generate-schema` and `/api/auth/reference`, are in `disabledPaths` too,
+  so they answer 404 everywhere (`DISABLED_OPENAPI_PATHS` in `src/auth.ts`). The plugin adds no tables or hooks.
+- To try a signed-in endpoint, sign in first (`POST /sign-in/email` in Swagger UI, or on the site). Calls from
+  http://localhost:3000/api/docs are same-origin, so the browser sends the cookie, and Better Auth's `Origin` check
+  passes.
 
 ## Admins
 
