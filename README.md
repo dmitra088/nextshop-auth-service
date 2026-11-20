@@ -121,13 +121,18 @@ http://localhost:3000/api/docs, next to catalog-service's and order-service's.
 - Better Auth's `openAPI` plugin generates it at runtime (`auth.api.generateOpenAPISchema()`), so it follows the
   installed Better Auth version. `src/openapi.ts` then corrects it for this service: no bearer or API-key security
   declarations (there's no bearer plugin here, and the browser sends the session cookie by itself), the relative server
-  `/api/auth`, and `info` naming auth-service.
+  `/api/auth`, examples on the redirect-target fields (below), and `info` naming auth-service.
 - The disabled admin paths below are left out, because the generator skips `disabledPaths`.
 - The plugin's own routes, `/api/auth/open-api/generate-schema` and `/api/auth/reference`, are in `disabledPaths` too,
   so they answer 404 everywhere (`DISABLED_OPENAPI_PATHS` in `src/auth.ts`). The plugin adds no tables or hooks.
-- To try a signed-in endpoint, sign in first (`POST /sign-in/email` in Swagger UI, or on the site). Calls from
-  http://localhost:3000/api/docs are same-origin, so the browser sends the cookie, and Better Auth's `Origin` check
-  passes.
+- To try a signed-in endpoint, sign in first, on the site or with Try it out on `POST /sign-in/email`: type an email
+  and password into the pre-filled body and leave the rest. Calls from http://localhost:3000/api/docs are
+  same-origin, so the browser sends the cookie and Better Auth's `Origin` check passes.
+- Better Auth also checks the redirect targets in a body (`callbackURL`, `newUserCallbackURL`, `errorCallbackURL`,
+  `redirectTo`): each must be a relative path or on a trusted origin. Swagger UI pre-fills a plain string field with
+  `"string"`, which would answer 403 `INVALID_CALLBACK_URL`. So `src/openapi.ts` gives those fields examples, the
+  paths the site itself sends (`URL_FIELD_EXAMPLES`: `/`, `/login`, `/reset-password`), and Swagger UI pre-fills those
+  instead.
 
 ## Admins
 

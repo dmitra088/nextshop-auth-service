@@ -1,16 +1,46 @@
 import type { AddressInfo } from "node:net";
 import { memoryAdapter } from "better-auth/adapters/memory";
+import type { Path } from "better-auth/plugins/open-api";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.js";
 import { authOptions, createAuth, DISABLED_ADMIN_PATHS, DISABLED_OPENAPI_PATHS, type Auth } from "../src/auth.js";
 import type { Mailer } from "../src/mail/index.js";
-import { authOpenApiDocument } from "../src/openapi.js";
+import { authOpenApiDocument, URL_FIELD_EXAMPLES } from "../src/openapi.js";
 import { silentLogger, testEnv } from "./helpers.js";
 
 // The real Better Auth configuration on the in-memory adapter, as in auth-flow.test.ts: the document the dev gateway's
 // Swagger UI shows, and which of its paths the service answers over HTTP.
 
 type Document = Awaited<ReturnType<typeof authOpenApiDocument>>;
+
+type PropertySchema = { type?: unknown; examples?: unknown[]; example?: unknown; default?: unknown };
+
+/** A path item's operations, typed: Object.entries() alone gives `any` for an interface such as Path. */
+const operationsOf = (item: Path) => Object.entries(item) as [string, NonNullable<Path["get"]> | undefined][];
+
+/** One operation's JSON request-body properties, as the served document gives them. */
+const bodyProperties = (document: Document, path: string): Record<string, PropertySchema> =>
+  document.paths[path]?.post?.requestBody?.content["application/json"].schema.properties ?? {};
+
+/**
+ * The body Swagger UI 5 pre-fills in Try it out, near enough for these endpoints: every property, from its first
+ * example, else its example or default, else a placeholder by type ("string", true, 0, [], {}). Then the fields a
+ * reader types in replace theirs.
+ */
+function prefilledBody(properties: Record<string, PropertySchema>, typed: Record<string, unknown>) {
+  const placeholder = (schema: PropertySchema): unknown => {
+    if (schema.examples?.length) return schema.examples[0];
+    if (schema.example !== undefined) return schema.example;
+    if (schema.default !== undefined) return schema.default;
+    const type: unknown = Array.isArray(schema.type) ? (schema.type as unknown[])[0] : schema.type;
+    if (type === "boolean") return true;
+    if (type === "number" || type === "integer") return 0;
+    if (type === "array") return [];
+    if (type === "object") return {};
+    return "string";
+  };
+  return { ...Object.fromEntries(Object.entries(properties).map(([name, schema]) => [name, placeholder(schema)])), ...typed };
+}
 
 describe("auth-service's OpenAPI document", () => {
   const mailer: Mailer = { transport: "console", send: () => Promise.resolve() };
@@ -106,5 +136,72 @@ describe("auth-service's OpenAPI document", () => {
   it("still builds the document in-process with the plugin's routes switched off", async () => {
     const raw = await auth.api.generateOpenAPISchema();
     expect(Object.keys(raw.paths)).toEqual(Object.keys(document.paths));
+  });
+
+  it("gives every URL field Better Auth checks an example it accepts: the paths the site sends", () => {
+    const fields: string[] = [];
+    for (const [path, item] of Object.entries(document.paths)) {
+      for (const [method, operation] of operationsOf(item)) {
+        const properties = operation?.requestBody?.content["application/json"].schema.properties ?? {};
+        for (const [name, property] of Object.entries(properties as Record<string, PropertySchema>)) {
+          const example = URL_FIELD_EXAMPLES[name];
+          if (example === undefined) continue;
+          fields.push(`${method} ${path} ${name}`);
+          expect(property.examples, `${method} ${path} ${name}`).toEqual([example]);
+          expect(example.startsWith("/") && !example.startsWith("//"), `${name}: a relative path`).toBe(true);
+        }
+      }
+    }
+    expect(fields).toEqual(
+      expect.arrayContaining([
+        "post /sign-in/email callbackURL",
+        "post /sign-up/email callbackURL",
+        "post /sign-out callbackURL",
+        "post /request-password-reset redirectTo",
+        "post /sign-in/social errorCallbackURL",
+      ]) as string[]
+    );
+  });
+
+  it("signs up, signs in, signs out and asks for a reset with the bodies Swagger UI pre-fills", async () => {
+    const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
+      fetch(`${docsOn}/api/auth${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", origin: "http://localhost:3000", ...headers },
+        body: JSON.stringify(body),
+      });
+    const account = { email: "swagger@example.com", password: "correct-horse-battery" };
+
+    const signUp = await post("/sign-up/email", prefilledBody(bodyProperties(document, "/sign-up/email"), {
+      ...account,
+      name: "Swagger Reader",
+    }));
+    expect(signUp.status).toBe(200);
+
+    const signIn = await post("/sign-in/email", prefilledBody(bodyProperties(document, "/sign-in/email"), account));
+    expect(signIn.status).toBe(200);
+    const cookie = signIn.headers.getSetCookie().find((value) => value.startsWith("better-auth.session_token="));
+    expect(cookie).toBeDefined();
+
+    const signOut = await post("/sign-out", prefilledBody(bodyProperties(document, "/sign-out"), {}), {
+      cookie: cookie!.split(";")[0]!,
+    });
+    expect(signOut.status).toBe(200);
+
+    const reset = await post(
+      "/request-password-reset",
+      prefilledBody(bodyProperties(document, "/request-password-reset"), { email: account.email })
+    );
+    expect(reset.status).toBe(200);
+  });
+
+  it("would be refused without the examples: Swagger UI's placeholder isn't a callback URL Better Auth accepts", async () => {
+    const response = await fetch(`${docsOn}/api/auth/sign-in/email`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: "http://localhost:3000" },
+      body: JSON.stringify({ email: "swagger@example.com", password: "correct-horse-battery", callbackURL: "string" }),
+    });
+    expect(response.status).toBe(403);
+    expect(((await response.json()) as { code?: string }).code).toBe("INVALID_CALLBACK_URL");
   });
 });
