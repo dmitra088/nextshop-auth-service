@@ -1,5 +1,12 @@
 # nextshop-auth-service
 
+[![CI](https://github.com/dmitra088/nextshop-auth-service/actions/workflows/ci.yml/badge.svg)](https://github.com/dmitra088/nextshop-auth-service/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+> Part of **[NextShop](https://github.com/dmitra088/nextshop-infra)**: Next.js 16 multi-zone microfrontends with Express 5 + PostgreSQL
+> services. [Live demo](https://140-245-254-0.sslip.io) · [Architecture](https://github.com/dmitra088/nextshop-infra/blob/main/docs/architecture.md) ·
+> [All ten repos](https://github.com/dmitra088/nextshop-infra#repos)
+
 NextShop's auth API: [Better Auth](https://better-auth.com) 1.7.10 on Express 5 and PostgreSQL. It serves
 `/api/auth/*` behind the gateway (Caddy) and owns the `better-auth.session_token` cookie that every zone shares.
 
@@ -230,3 +237,7 @@ sign-up, role injection, server-side admin creation, disabled admin paths, reset
 - `deploy.yml` runs on push to `main` when the repo variable `DEPLOY_ENABLED` is `true`. It calls
   `dmitra088/nextshop-infra/.github/workflows/deploy-app.yml@main` with `app: auth-service` and
   `health-path: /api/auth/ok`.
+
+## License
+
+[MIT](LICENSE) © 2026 Debjoy Mitra
