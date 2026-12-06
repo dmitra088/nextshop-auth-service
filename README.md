@@ -48,7 +48,7 @@ All configuration is runtime env, validated with zod at startup; a bad value pri
 | Var | Default | Notes |
 |---|---|---|
 | `PORT` | `4000` | |
-| `PUBLIC_URL` | (required) | The **gateway origin**, which becomes Better Auth's `baseURL` and its only trusted origin. Locally `http://localhost:3000`, in production `https://dXXXX.cloudfront.net`. Never `:4000`. |
+| `PUBLIC_URL` | (required) | The **gateway origin**, which becomes Better Auth's `baseURL` and its only trusted origin. Locally `http://localhost:3000`; in production `https://140-245-254-0.sslip.io` on the Oracle VM (`https://dXXXX.cloudfront.net` on AWS). Never `:4000`. |
 | `BETTER_AUTH_SECRET` | (required) | At least 32 characters. Generate once and keep it: changing it signs everyone out and makes stored OAuth tokens unreadable. |
 | `DATABASE_URL` | (required) | `postgres://auth_user:auth_dev_password@127.0.0.1:55432/auth_db` locally. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | unset | Both or neither. Without them the Google provider is off. |
@@ -166,12 +166,18 @@ npm run build
 printf '%s\n' "$ADMIN_PASSWORD" | node --env-file=.env dist/scripts/create-admin.js --email admin@nextshop.test --name Admin --password-stdin
 ```
 
-**In production**, open an interactive Session Manager shell on the instance from the AWS console, then:
+**In production**, run it inside the running container on the host. On AWS, from a Session Manager shell on the
+instance (nextshop-infra's `docs/deploy.md`, step 10):
 
 ```sh
-cd /srv/nextshop   # wherever the prod compose file lives
-docker compose exec -it auth-service node dist/scripts/create-admin.js --email you@example.com --name "Your Name"
+sudo -i
+cd /opt/nextshop
+docker compose --env-file /srv/nextshop/images.env exec -it auth-service \
+  node dist/scripts/create-admin.js --email you@example.com --name "Your Name"
 ```
+
+On the Oracle VM that runs the live demo, SSH in instead: the compose command there also names the VM's override file
+(`deploy/vps/README.md` in nextshop-infra, step 6).
 
 Exit codes: `0` created, `1` failed (database, migration), `2` bad input, `3` an account with that email already
 exists (nothing is changed).
@@ -199,11 +205,12 @@ admin zone's customer list, still require an admin session.
 
 ## Production notes
 
-- SES: the transport uses the AWS SDK's default credential chain, which here means the EC2 instance role. Containers
-  reach IMDSv2 only if the instance's metadata **hop limit is at least 2**. In the SES sandbox, mail goes only to
-  verified addresses.
-- `deploy/` renders this service's env file from SSM (`/nextshop/prod/*`). Only auth-service gets
-  `BETTER_AUTH_SECRET` and the Google secret.
+- SES (on AWS): the transport uses the AWS SDK's default credential chain, which there means the EC2 instance role.
+  Containers reach IMDSv2 only if the instance's metadata **hop limit is at least 2**. In the SES sandbox, mail goes
+  only to verified addresses. The Oracle VM that runs the live demo today has no SES: there `MAIL_TRANSPORT` is
+  `console`, so reset links appear only in the container log.
+- nextshop-infra's `deploy/bin/render-env.sh` writes this service's env file, from SSM (`/nextshop/prod/*`) on AWS or
+  from `/etc/nextshop/secrets.env` on the VM. Only auth-service gets `BETTER_AUTH_SECRET` and the Google secret.
 - Memory cap 192 MB. Graceful shutdown on SIGTERM: in-flight requests finish, the pool closes, exit 0.
 
 ## Docker
@@ -213,8 +220,9 @@ docker build --secret id=npm_token,env=NODE_AUTH_TOKEN --build-arg GIT_SHA=$(git
 ```
 
 Multi-stage on `node:24-alpine`: `npm ci` with the GitHub Packages token as a BuildKit secret, `tsc`,
-`npm prune --omit=dev --omit=optional`. The runtime stage runs as the non-root `node` user with `ENV PORT=4000` and a Node `fetch`
-healthcheck on `/healthz`, then starts with `CMD ["node","dist/index.js"]`. CI builds it for linux/arm64.
+`npm prune --omit=dev --omit=optional`. The runtime stage runs as the non-root `node` user with `ENV PORT=4000` and a
+Node `fetch` healthcheck on `/healthz`, then starts with `CMD ["node","dist/index.js"]`. The deploy workflow builds it
+for the deploy target's platform: linux/amd64 for the Oracle VM, linux/arm64 on AWS.
 
 ## Scripts
 

@@ -1,7 +1,9 @@
 name: Deploy
 
-# Builds the arm64 image, pushes it to ECR and rolls it out on the EC2 host through the shared workflow in
-# nextshop-infra, which then checks /api/auth/ok through CloudFront and asserts the deployed SHA.
+# Deploys through nextshop-infra's shared deploy-app.yml, whose VPS_HOST setting picks the target: while it's set (the
+# Oracle VM today), an image built for VPS_PLATFORM is streamed over SSH and rolled out there; on AWS, an arm64 image
+# goes through ECR and SSM. Either way the run then checks that /api/auth/ok answers 200 on the public URL (that route
+# reports no SHA, so this is the one app whose deployed SHA isn't asserted).
 # Nothing runs until the repository variable DEPLOY_ENABLED is set to "true".
 on:
   push:

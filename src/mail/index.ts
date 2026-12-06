@@ -9,7 +9,7 @@ export { createConsoleMailer } from "./console.js";
 export { createSesMailer } from "./ses.js";
 export { resetPasswordEmail } from "./templates.js";
 
-/** The transport MAIL_TRANSPORT asks for: `console` locally, `ses` in production. */
+/** The transport MAIL_TRANSPORT asks for: `console` locally and on the Oracle VM, `ses` on the AWS host. */
 export function createMailer(
   env: Pick<Env, "MAIL_TRANSPORT" | "MAIL_FROM" | "MAIL_OUTBOX_FILE" | "AWS_REGION">,
   logger: Pick<Logger, "info">
