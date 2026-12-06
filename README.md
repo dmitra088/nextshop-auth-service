@@ -5,7 +5,7 @@
 
 > Part of **[NextShop](https://github.com/dmitra088/nextshop-infra)**: Next.js 16 multi-zone microfrontends with Express 5 + PostgreSQL
 > services. [Live demo](https://140-245-254-0.sslip.io) · [Architecture](https://github.com/dmitra088/nextshop-infra/blob/main/docs/architecture.md) ·
-> [All ten repos](https://github.com/dmitra088/nextshop-infra#repos)
+> [All eleven repos](https://github.com/dmitra088/nextshop-infra#repos)
 
 NextShop's auth API: [Better Auth](https://better-auth.com) 1.7.10 on Express 5 and PostgreSQL. It serves
 `/api/auth/*` behind the gateway (Caddy) and owns the `better-auth.session_token` cookie that every zone shares.
